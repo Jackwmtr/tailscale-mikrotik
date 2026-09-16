@@ -48,10 +48,12 @@ ARG TARGETARCH
 # ts_include_cli build tag. The `tailscale` CLI is provided by a symlink in the
 # runtime stage (tailscaled dispatches to the CLI when argv[0] basename is
 # "tailscale"). Halves the on-flash footprint vs shipping two binaries.
+# NOTE: current Tailscale renamed the version stamp symbols to
+# version.longStamp / version.shortStamp. Using the old Long/Short/GitCommit
+# names makes the -X flags no-ops and the binary reports "-ERR-BuildInfo".
 RUN GOARCH=$TARGETARCH CGO_ENABLED=0 go install -tags ts_include_cli -trimpath -ldflags="-w -s \
-      -X tailscale.com/version.Long=$VERSION_LONG \
-      -X tailscale.com/version.Short=$VERSION_SHORT \
-      -X tailscale.com/version.GitCommit=$VERSION_GIT_HASH" \
+      -X tailscale.com/version.longStamp=$VERSION_LONG \
+      -X tailscale.com/version.shortStamp=$VERSION_SHORT" \
       -v ./cmd/tailscaled
 
 # UPX compression removed for RouterOS container compatibility
