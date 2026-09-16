@@ -19,7 +19,7 @@
 #
 ############################################################################
 
-FROM golang:1.23-alpine AS build-env
+FROM golang:1.26-alpine AS build-env
 
 WORKDIR /go/src/tailscale
 
@@ -27,8 +27,7 @@ WORKDIR /go/src/tailscale
 COPY tailscale/go.mod tailscale/go.sum ./
 RUN go mod download
 
-# Install UPX for binary compression
-RUN apk add --no-cache upx
+# UPX removed: compressed binaries fail to exec in RouterOS container (exit 255)
 
 # Skip pre-building dependencies to reduce build time and layer size
 # Copy the source code
@@ -45,21 +44,24 @@ ARG TARGETARCH
 
 # Build tailscale binaries with optimized flags and strip all symbols
 # Use -trimpath to remove file system paths from the resulting binary
-RUN GOARCH=$TARGETARCH CGO_ENABLED=0 go install -trimpath -ldflags="-w -s \
+# Build a single combined binary: tailscaled with the CLI linked in via the
+# ts_include_cli build tag. The `tailscale` CLI is provided by a symlink in the
+# runtime stage (tailscaled dispatches to the CLI when argv[0] basename is
+# "tailscale"). Halves the on-flash footprint vs shipping two binaries.
+RUN GOARCH=$TARGETARCH CGO_ENABLED=0 go install -tags ts_include_cli -trimpath -ldflags="-w -s \
       -X tailscale.com/version.Long=$VERSION_LONG \
       -X tailscale.com/version.Short=$VERSION_SHORT \
       -X tailscale.com/version.GitCommit=$VERSION_GIT_HASH" \
-      -v ./cmd/tailscale ./cmd/tailscaled
+      -v ./cmd/tailscaled
 
-# Apply maximum compression with UPX
-RUN upx --best --lzma /go/bin/tailscale && upx --best --lzma /go/bin/tailscaled
+# UPX compression removed for RouterOS container compatibility
 
 # Create a minimal Alpine image for the final stage
 FROM alpine:3.20 AS runtime
 
 # Add labels for better identification
 LABEL org.opencontainers.image.title="Tailscale for MikroTik"
-LABEL org.opencontainers.image.description="Lightweight Tailscale container for MikroTik routers (<30MB)"
+LABEL org.opencontainers.image.description="Lightweight Tailscale container for MikroTik routers (~60MB, UPX-free for RouterOS compatibility)"
 LABEL org.opencontainers.image.source="https://github.com/fluent-networks/tailscale-mikrotik"
 LABEL org.opencontainers.image.vendor="Fluent Networks"
 
@@ -81,7 +83,9 @@ RUN apk add --no-cache \
     && find /sbin /usr/sbin /bin /usr/bin -type f -exec strip --strip-all {} \; 2>/dev/null || true
 
 # Copy only the necessary binaries from the build stage
-COPY --from=build-env /go/bin/tailscale /go/bin/tailscaled /usr/local/bin/
+COPY --from=build-env /go/bin/tailscaled /usr/local/bin/
+# tailscale CLI is the same binary; dispatched by argv[0] basename
+RUN ln -sf tailscaled /usr/local/bin/tailscale
 COPY tailscale.sh /usr/local/bin/
 
 # Set proper permissions

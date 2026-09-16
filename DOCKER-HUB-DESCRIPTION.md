@@ -1,6 +1,6 @@
 # Tailscale for MikroTik Container
 
-A lightweight Docker container for running [Tailscale](https://tailscale.com) on [MikroTik RouterOS](https://mikrotik.com/software) devices with constrained storage. This project is specifically optimized for MikroTik routers with limited disk space, targeting an image size under 30MB.
+A lightweight Docker container for running [Tailscale](https://tailscale.com) on [MikroTik RouterOS](https://mikrotik.com/software) devices with constrained storage. This project targets MikroTik routers with limited disk space. Binaries are shipped uncompressed (~60 MB): UPX-packed binaries fail to run inside RouterOS containers, so a single combined `tailscaled` binary is used instead.
 
 ## Features
 

@@ -19,7 +19,7 @@ jobs:
       with:
         repository: tailscale/tailscale
         token: ${{ secrets.GITHUB_TOKEN }}
-        ref: v1.80.3
+        ref: v1.98.5
     
     - name: Set up Docker Buildx
       uses: docker/setup-buildx-action@v3

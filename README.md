@@ -4,7 +4,7 @@ A lightweight Docker container implementation of Tailscale for MikroTik RouterOS
 
 ## Overview
 
-This project provides a lightweight Docker container (targeting under 30MB) for running Tailscale on MikroTik RouterOS devices. It enables secure, private network connectivity through Tailscale's mesh VPN technology.
+This project provides a lightweight Docker container (~60 MB uncompressed) for running Tailscale on MikroTik RouterOS devices. Binaries are shipped uncompressed: UPX-packed binaries fail to execute inside RouterOS containers (exit 255), so a single combined `tailscaled` binary is used instead of UPX to keep the size down. It enables secure, private network connectivity through Tailscale's mesh VPN technology.
 
 ## Hardware Requirements
 
@@ -75,6 +75,26 @@ Define the persistent state mount (the `/container/add` below references it):
 > `src=containers/tailscale/state`). They conflict, and the first one mounts the
 > container's `root-dir` into itself. Use the single mount above instead.
 
+Redirect the container's volatile/ephemeral directories to the tmpfs RAM disk so
+they never accumulate on the internal flash:
+
+```routeros
+# Keep runtime scratch (cache, socket dir, /tmp) in RAM, not on flash.
+# These live on the tmpfs disk and are recreated automatically on each start.
+/container/mounts/add name=ts-cache src=tmp1/ts-cache dst=/var/cache/tailscale
+/container/mounts/add name=ts-run   src=tmp1/ts-run   dst=/var/run/tailscale
+/container/mounts/add name=ts-tmp   src=tmp1/ts-tmp   dst=/tmp
+```
+
+> **Why this matters (flash exhaustion).** With `root-dir` on flash, everything
+> the container writes outside a mount lands in the container's writable layer on
+> the 128 MiB flash and **grows over time until the disk fills** — at which point
+> RouterOS deletes the container. Mounting `/var/cache/tailscale`, `/var/run/tailscale`
+> and `/tmp` to the tmpfs disk keeps the on-flash footprint static (image +
+> the small state dir only). RouterOS re-creates the missing `tmp1/ts-*` dirs on
+> start, so this survives reboots. `tailscaled` writes only a small state file to
+> `/var/lib/tailscale`, so that one stays on flash.
+
 ### 3. Environment Variables
 
 Configure the required environment variables:
@@ -110,8 +130,14 @@ scp tailscale-arm64.tar admin@192.168.88.1:tmp1/
 3. Add the container to RouterOS (enter as a single line — RouterOS does not
    accept the multi-line form):
 ```routeros
-/container/add file=tmp1/tailscale-arm64.tar interface=veth-tailscale envlist=tailscale root-dir=containers/tailscale mounts=tailscale_state start-on-boot=yes hostname=mikrotik-tailscale dns=8.8.4.4,8.8.8.8 logging=yes
+/container/add file=tmp1/tailscale-arm64.tar interface=veth-tailscale envlist=tailscale root-dir=containers/tailscale mounts=tailscale_state,ts-cache,ts-run,ts-tmp start-on-boot=yes hostname=mikrotik-tailscale dns=8.8.4.4,8.8.8.8 logging=yes
 ```
+
+> **`envlist=` vs `envlists=`:** on RouterOS 7.20.4 the API rejects `envlist`
+> with `unknown parameter` — the property is `envlists` (plural). If the add
+> above errors on `envlist`, either use `envlists=tailscale`, or add the
+> container without it and attach the list afterwards:
+> `/container/set 0 envlists=tailscale`.
 
 The container extracts asynchronously. Watch `/container/print` until it shows
 `stopped` (not `extracting`), then start it and follow the logs:

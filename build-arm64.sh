@@ -1,12 +1,12 @@
 #\!/usr/bin/env sh
 # Build script for ARM64 Tailscale MikroTik container
 
-TAILSCALE_VERSION=1.80.1
+TAILSCALE_VERSION=1.98.5
 VERSION=0.1.38
 
 set -eu
 
-echo "Building optimized Tailscale container for ARM64 (target: <30MB)"
+echo "Building optimized Tailscale container for ARM64 (~60MB uncompressed, UPX-free)"
 rm -f tailscale-arm64.tar
 
 if [ \! -d ./tailscale/.git ]

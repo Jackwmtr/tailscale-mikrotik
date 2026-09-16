@@ -1,14 +1,14 @@
 #!/usr/bin/env sh
 # Optimized build script for Tailscale MikroTik container
-# This script builds a highly optimized container image under 30MB
+# This script builds the container image (~60MB uncompressed; UPX omitted for RouterOS)
 
 PLATFORM="linux/amd64"  # Change to linux/arm64 or linux/arm/v7 for other architectures
-TAILSCALE_VERSION=1.80.1
+TAILSCALE_VERSION=1.98.5
 VERSION=0.1.38
 
 set -eu
 
-echo "Building optimized Tailscale container (target: <30MB)"
+echo "Building Tailscale container (~60MB uncompressed, UPX-free)"
 rm -f tailscale.tar
 
 if [ ! -d ./tailscale/.git ]

@@ -4,11 +4,14 @@ This document outlines the optimizations made to reduce the Tailscale container 
 
 ## Optimization Summary
 
-The container image has been optimized to be under 30MB, making it ideal for MikroTik routers and other devices with limited storage capacity.
+The container image is kept as small as is compatible with running inside a
+RouterOS container (~60 MB uncompressed on flash). UPX compression is **not**
+used — see below — so a single combined `tailscaled` binary carries both the
+daemon and the CLI to keep the footprint down.
 
-| Metric | Before | After | Reduction |
-|--------|--------|-------|-----------|
-| Image Size | ~50.5MB | ~29MB | ~42% |
+| Metric | Two separate binaries | Combined binary | Reduction |
+|--------|-----------------------|-----------------|-----------|
+| On-flash rootfs | ~63MB | ~60MB | tailscale CLI is now a symlink |
 
 ## Key Optimizations
 
@@ -23,15 +26,21 @@ The container image has been optimized to be under 30MB, making it ideal for Mik
   - `-s`: Disables symbol table
 - **Trimpath Option**: Added `-trimpath` to remove file system paths from the resulting binary, further reducing size
 
-### 2. Binary Compression
+### 2. Single Combined Binary (instead of UPX)
 
-- **UPX Compression**: Applied UPX compression with maximum settings to the Tailscale binaries:
+- **No UPX**: UPX-packed binaries **fail to execute inside a RouterOS container**
+  and exit with status 255 (even `tailscaled --version`). The container sandbox
+  denies the executable-memory mapping UPX's self-extraction stub needs, so a
+  UPX image never starts on the router. UPX was removed for this reason.
+- **Combined binary**: Instead of shipping both `tailscale` and `tailscaled`,
+  build only `tailscaled` with the CLI linked in, then symlink the CLI to it:
   ```
-  upx --best --lzma /go/bin/tailscale
-  upx --best --lzma /go/bin/tailscaled
+  go install -tags ts_include_cli ./cmd/tailscaled
+  ln -sf tailscaled /usr/local/bin/tailscale
   ```
-  - `--best`: Uses the best compression algorithm
-  - `--lzma`: Uses LZMA compression for maximum size reduction
+  `tailscaled` dispatches to the CLI when `argv[0]` basename is `tailscale`.
+  This recovers most of the size that UPX used to save (one ~39MB binary plus a
+  symlink, versus two ~20-26MB binaries) while staying runnable on RouterOS.
 
 ### 3. Base Image Optimization
 
